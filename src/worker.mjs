@@ -1,7 +1,7 @@
 /**
  * KuCoin Radar — Cloudflare Free compatibility release.
  * Read-only, fail-closed. Does not send Telegram or exchange orders.
- * Scans up to 26 liquid pairs with 1-minute candles on demand; all remaining
+ * Scans up to 8 selected pairs with 1-minute candles on demand; all remaining
  * tickers are visible as DATA (never a fabricated momentum or BUY signal).
  */
 import scanner from '../lib/scanner.js';
@@ -24,28 +24,90 @@ const isPair = x=> /^[A-Z0-9]{1,20}-USDT$/.test(x||'');
 const errorText=e=>String(e?.message||e||'unknown').slice(0,160);
 const respond=(value,status=200,cache=false)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':cache?'public,max-age=15':'no-store','x-content-type-options':'nosniff','access-control-allow-origin':'*'}});
 
+// HTTP 429 from KuCoin is a rate limit, NOT an offline Worker.
+// Use per-isolate request coalescing and conservative cooldown. Cache is
+// best-effort (individual Cloudflare colos do not share this memory).
+const pendingUpstream = new Map();
+let kucoinCooldownUntil = 0;
+let consecutiveRateLimits = 0;
+const MAX_COOLDOWN_MS = 10 * 60_000;
+function upstreamError(message, code, retryMs=0) {
+  const err = new Error(message);
+  err.code = code;
+  err.retryAfterSeconds = Math.max(0,Math.ceil(retryMs / 1000));
+  return err;
+}
+function cooldownRemaining() { return Math.max(0, kucoinCooldownUntil - Date.now()); }
+function calc429Delay(headers, failures) {
+  let requested = 0;
+  const after = headers.get('retry-after');
+  if(after) {
+    const seconds=Number(after);
+    if(Number.isFinite(seconds)) requested=Math.max(0,seconds*1000);
+    else { const t=Date.parse(after); if(Number.isFinite(t))requested=Math.max(0,t-Date.now()); }
+  }
+  const reset=Number(headers.get('gw-ratelimit-reset'));
+  if(Number.isFinite(reset)&&reset>0) requested=Math.max(requested,reset); // milliseconds per KuCoin docs
+  return Math.min(MAX_COOLDOWN_MS,Math.max(requested,60_000 * 2**Math.min(Math.max(failures-1,0),3)));
+}
 async function upstream(endpoint, ctx, ttl=30) {
   const url = new URL(endpoint,API).toString();
-  // Cache API is best-effort and not a persistent data store. Freshness is always explicit.
-  const bucket = globalThis.caches?.default;
-  const key = new Request(url);
+  const now=Date.now();
+  // Fresh successful cache entries remain usable; there is never a stale-to-live fallback.
   const warm=localCache.get(url);
-  if(warm && Date.now()-warm.at<ttl*1000) return warm.data;
-  if(bucket) {
-    try { const found=await bucket.match(key); if(found) { const data=await found.json(); localCache.set(url,{data,at:Date.now()}); return data; } }catch{}
+  if(warm && now-warm.at<ttl*1000) return warm.data;
+  const bucket=globalThis.caches?.default;
+  const key=new Request(url);
+  if(bucket && ttl>0) {
+    try {
+      const found=await bucket.match(key);
+      if(found) {
+        const data=await found.json();
+        localCache.set(url,{data,at:Date.now()});
+        return data;
+      }
+    }catch{}
   }
-  const response=await fetch(url,{headers:{accept:'application/json'},signal:AbortSignal.timeout(6500)});
-  if(!response.ok) throw new Error('KuCoin HTTP '+response.status);
-  const body=await response.json();
-  if(body?.code!=='200000')throw new Error('KuCoin code '+(body?.code||'unknown'));
-  localCache.set(url,{data:body.data,at:Date.now()});
-  if(localCache.size>220)localCache.delete(localCache.keys().next().value);
-  if(bucket && ctx && ttl>0){
-    const saved=new Response(JSON.stringify(body.data),{headers:{'cache-control':`public,max-age=${ttl}`,'content-type':'application/json'}});
-    ctx.waitUntil(bucket.put(key,saved).catch(()=>{}));
-  }
-  return body.data;
+  // Never hammer the upstream during a known limit window.
+  if(cooldownRemaining()>0)
+    throw upstreamError('KuCoin HTTP 429 — had permintaan; cuba semula selepas cooldown', 'KUCOIN_RATE_LIMIT',cooldownRemaining());
+  if(pendingUpstream.has(url))return pendingUpstream.get(url);
+  const task=(async()=>{
+    try {
+      const response=await fetch(url,{headers:{accept:'application/json'},signal:AbortSignal.timeout(6500)});
+      if(response.status===429) {
+        consecutiveRateLimits++;
+        const delay=calc429Delay(response.headers,consecutiveRateLimits);
+        kucoinCooldownUntil=Math.max(kucoinCooldownUntil,Date.now()+delay);
+        throw upstreamError('KuCoin HTTP 429 — terlalu banyak permintaan','KUCOIN_RATE_LIMIT',delay);
+      }
+      if(!response.ok)throw upstreamError('KuCoin HTTP '+response.status,'KUCOIN_HTTP_'+response.status);
+      const body=await response.json();
+      if(body?.code==='429000') {
+        consecutiveRateLimits++;
+        const delay=calc429Delay(response.headers,consecutiveRateLimits);
+        kucoinCooldownUntil=Math.max(kucoinCooldownUntil,Date.now()+delay);
+        throw upstreamError('KuCoin code 429000 — terlalu banyak permintaan','KUCOIN_RATE_LIMIT',delay);
+      }
+      if(body?.code!=='200000')throw upstreamError('KuCoin code '+(body?.code||'unknown'),'KUCOIN_API_ERROR');
+      consecutiveRateLimits=0;
+      localCache.set(url,{data:body.data,at:Date.now()});
+      if(localCache.size>220)localCache.delete(localCache.keys().next().value);
+      if(bucket && ctx && ttl>0) {
+        const saved=new Response(JSON.stringify(body.data),{headers:{'cache-control':`public,max-age=${ttl}`,'content-type':'application/json'}});
+        ctx.waitUntil(bucket.put(key,saved).catch(()=>{}));
+      }
+      return body.data;
+    } catch(err) {
+      if(err?.code)throw err;
+      throw upstreamError(errorText(err),'KUCOIN_NETWORK_ERROR');
+    }
+  })();
+  pendingUpstream.set(url,task);
+  try { return await task; }
+  finally { pendingUpstream.delete(url); }
 }
+
 function validTickers(data,listed){
   const allowed = new Set((Array.isArray(listed)?listed:[]).filter(x=>x.quoteCurrency==='USDT'&&x.enableTrading===true&&x.symbol?.endsWith('-USDT')&&!x.st&&!x.callauctionIsEnabled).map(x=>x.symbol));
   const tickers=(Array.isArray(data?.ticker)?data.ticker:[]).filter(t=>allowed.has(t.symbol)&&number(t.last)>0);
@@ -57,7 +119,7 @@ function selected(tickers){
   const pref=['BTC-USDT','ETH-USDT','SOL-USDT','XRP-USDT','BNB-USDT'];
   const map=new Map(tickers.map(t=>[t.symbol,t]));
   const chosen=[...pref.map(s=>map.get(s)).filter(Boolean),...sorted.slice(0,18),...positive.slice(0,15)];
-  return [...new Set(chosen.map(t=>t.symbol))].slice(0,18);
+  return [...new Set(chosen.map(t=>t.symbol))].slice(0,8);
 }
 function fromBars(ticker,raw,now){
   // Only completed 1-minute candles; the live price comes from the current ticker.
@@ -71,7 +133,7 @@ function fromBars(ticker,raw,now){
 function emptyBreakout(){return {coverage:'NOT_MONITORED',signal:'NONE',rank:0};}
 async function snapshot(ctx){
   const now=Date.now();
-  const [symbols,book]=await Promise.all([upstream('/api/v2/symbols',ctx,1800),upstream('/api/v1/market/allTickers',ctx,18)]);
+  const [symbols,book]=await Promise.all([upstream('/api/v2/symbols',ctx,3600),upstream('/api/v1/market/allTickers',ctx,60)]);
   const {allowed,tickers}=validTickers(book,symbols);
   if(!allowed.size||!tickers.length)throw Error('KuCoin symbols/tickers returned no active USDT pairs');
   const latest=Number(book?.time)||now;
@@ -81,11 +143,12 @@ async function snapshot(ctx){
   const candles=new Map();
   const failed=[];
   const pick=[...set];
-  // Limit the work to 18 selected pairs, but avoid three sequential 6.5s
-  // timeout batches that can exceed the dashboard client timeout.
+  // Limit the work to 8 selected pairs in batches of 4, avoiding bursts
+  // that can exhaust KuCoin rate limits; fail closed on missing candles.
   // All candidates are independent. A failed candle becomes DATA (never BUY).
-  for(let i=0;i<pick.length;i+=18){
-    const slice=pick.slice(i,i+18);
+  for(let i=0;i<pick.length;i+=4){
+    if(cooldownRemaining()>0) { failed.push(...pick.slice(i)); break; }
+    const slice=pick.slice(i,i+4);
     const results=await Promise.all(slice.map(async s=>{
       const end=Math.floor(now/60000)*60;
       try{ return {s,data:await upstream(`/api/v1/market/candles?type=1min&symbol=${encodeURIComponent(s)}&startAt=${end-55*60}&endAt=${end}`,ctx,55)}; }
@@ -117,7 +180,7 @@ function publicStatus(s){
   return {strategyVersion:'cf-1.0-review-only',marketRisk:s.marketRisk,buyAlertsEnabled:false,updatedAt:s.latest,now:s.now,pairs:s.allowed.size,fetched:s.rows.length,
     bootstrap:{done:s.coverage,total:s.allowed.size,active:s.coverage<s.detailLimit,failures:s.failures},error:s.failures>=s.detailLimit?'Data candle KuCoin tidak tersedia':null,
     mock:false,telegramEnabled:false,telegram:{configured:false,mode:'paused',lastError:null},defaults:CFG,
-    hunter:{monitored:s.coverage,ready:s.rows.filter(r=>r.breakout?.coverage==='READY').length,limit:18,lastRefreshed:s.now,failures:s.failures},alerts:[],rows:s.rows};
+    hunter:{monitored:s.coverage,ready:s.rows.filter(r=>r.breakout?.coverage==='READY').length,limit:8,lastRefreshed:s.now,failures:s.failures},alerts:[],rows:s.rows};
 }
 function normalizedCandles(raw,limit){
   return (Array.isArray(raw)?raw:[]).map(x=>{
@@ -146,12 +209,12 @@ async function withMarket(method,url,env,ctx){
             result.tickerAgeSeconds=data?.time?Math.round((Date.now()-Number(data.time))/1000):null;
           }
           return result;
-        }catch(error){return {ok:false,elapsedMs:Date.now()-started,error:errorText(error)};}
+        }catch(error){return {ok:false,elapsedMs:Date.now()-started,error:errorText(error),code:error?.code||'UPSTREAM_ERROR',retryAfterSeconds:error?.retryAfterSeconds||0};}
       };
       const [symbols,tickers]=await Promise.all([
-        probe('/api/v2/symbols',10),probe('/api/v1/market/allTickers',10)
+        probe('/api/v2/symbols',3600),probe('/api/v1/market/allTickers',60)
       ]);
-      return respond({worker:'ONLINE',kucoinSymbols:symbols,kucoinTickers:tickers,
+      return respond({worker:'ONLINE',kucoinSymbols:symbols,kucoinTickers:tickers,upstreamState:tickers.code==='KUCOIN_RATE_LIMIT'?'RATE_LIMITED':(tickers.ok?'OK':'UNAVAILABLE'),cooldownSeconds:Math.ceil(cooldownRemaining()/1000),
         recommendation:!symbols.ok||!tickers.ok?'Data KuCoin tidak dapat dicapai dari Cloudflare Worker. Semak status HTTP atau timeout.':
         'Upstream ticker OK. Jika /api/status masih gagal, semak candle scan atau had permintaan.',
         marketRisk:SAFE_GATE});
@@ -163,7 +226,7 @@ async function withMarket(method,url,env,ctx){
     if(url.pathname==='/api/price'||url.pathname==='/api/chart'||url.pathname==='/api/history'){
       const symbol=String(url.searchParams.get('symbol')||'').trim().toUpperCase();
       if(!isPair(symbol))return respond({error:'Gunakan format COIN-USDT'},400);
-      const [symbols,book]=await Promise.all([upstream('/api/v2/symbols',ctx,1800),upstream('/api/v1/market/allTickers',ctx,18)]);
+      const [symbols,book]=await Promise.all([upstream('/api/v2/symbols',ctx,3600),upstream('/api/v1/market/allTickers',ctx,60)]);
       const {allowed,tickers}=validTickers(book,symbols);
       if(!allowed.has(symbol))return respond({error:'Pair tidak aktif atau bukan USDT Spot'},404);
       const ticker=tickers.find(t=>t.symbol===symbol),price=number(ticker?.last),at=Number(book?.time),now=Date.now();
@@ -187,7 +250,7 @@ async function withMarket(method,url,env,ctx){
     }
     return respond({error:'API tidak dijumpai'},404);
   }catch(error){
-    return respond({error:'Data pasaran tidak tersedia: '+errorText(error),marketRisk:SAFE_GATE,buyAlertsEnabled:false},503);
+    return respond({error:'Data pasaran tidak tersedia: '+errorText(error),errorCode:error?.code||'UPSTREAM_ERROR',retryAfterSeconds:error?.retryAfterSeconds||Math.ceil(cooldownRemaining()/1000),marketRisk:SAFE_GATE,buyAlertsEnabled:false},503);
   }
 }
 export default {
