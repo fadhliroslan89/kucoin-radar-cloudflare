@@ -322,7 +322,12 @@ function recompute(allowAlert=true){
   render();
   openPendingWidgetCoin();
 }
+let kucoinRateLimitedUntil=0;
 async function fetchData(manual=false){
+  if(Date.now()<kucoinRateLimitedUntil){
+    if(manual)toast('KuCoin API masih dalam cooldown. Tiada data LIVE; cuba kemudian.',true);
+    return;
+  }
   let data;
   try{
     const response=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(28000)});
@@ -330,15 +335,18 @@ async function fetchData(manual=false){
       const detail=await response.json().catch(()=>null);
       const error=new Error(detail?.error||`Server HTTP ${response.status}`);
       error.upstreamFailed=!!detail?.marketRisk;
+      error.rateLimited=detail?.errorCode==='KUCOIN_RATE_LIMIT';
+      if(error.rateLimited)kucoinRateLimitedUntil=Date.now()+Math.max(60,Number(detail?.retryAfterSeconds)||60)*1000;
       throw error;
     }
     data=await response.json();
   } catch(err){
     const upstream=!!err.upstreamFailed;
+    const rateLimited=!!err.rateLimited;
     const notice=byId('errorNotice');notice.textContent=upstream?`KuCoin API / scanner tidak tersedia: ${err.message}. Semak /api/upstream-check.`:`Tidak dapat menghubungi server scanner: ${err.message}. Semak /api/upstream-check.`;notice.classList.remove('hidden');
-    const riskBox=byId('marketRiskGate');if(riskBox){byId('riskGateStatus').textContent=upstream?'NO TRADE — DATA TERGANGGU':'NO TRADE — OFFLINE';byId('riskGateReason').textContent='Tidak ada data segar yang boleh disahkan. Jangan guna data lama untuk entry.';}
-    const globalWarning=byId('runtimeWarning');globalWarning.textContent=upstream?'Worker Cloudflare aktif, tetapi data KuCoin/scanner gagal. Buka /api/upstream-check untuk diagnosis.':'Sambungan server gagal. Semak status Cloudflare dan cuba refresh.';globalWarning.classList.remove('hidden');
-    byId('connection').classList.add('offline');byId('connection').querySelector('span').textContent=upstream?'DATA TERGANGGU':'OFFLINE';
+    const riskBox=byId('marketRiskGate');if(riskBox){byId('riskGateStatus').textContent=rateLimited?'NO TRADE — API RATE LIMITED':upstream?'NO TRADE — DATA TERGANGGU':'NO TRADE — OFFLINE';byId('riskGateReason').textContent='Tidak ada data segar yang boleh disahkan. Jangan guna data lama untuk entry.';}
+    const globalWarning=byId('runtimeWarning');globalWarning.textContent=rateLimited?'KuCoin menghadkan permintaan (HTTP 429). Sistem menunggu cooldown; NO TRADE. Jangan refresh berulang kali.':upstream?'Worker Cloudflare aktif, tetapi data KuCoin/scanner gagal. Buka /api/upstream-check untuk diagnosis.':'Sambungan server gagal. Semak status Cloudflare dan cuba refresh.';globalWarning.classList.remove('hidden');
+    byId('connection').classList.add('offline');byId('connection').querySelector('span').textContent=rateLimited?'API RATE LIMITED':upstream?'DATA TERGANGGU':'OFFLINE';
     if(manual)toast('Kemas kini gagal.',true);
     return;
   }
