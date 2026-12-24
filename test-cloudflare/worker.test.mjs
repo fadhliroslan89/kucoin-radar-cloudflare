@@ -45,6 +45,14 @@ test('widget honors 70+ selection and fail-closed gate',async()=>{
  assert.equal(code,200); assert.equal(d.risk.buyAllowed,false);
  assert.ok(d.top.every(r=>r.score>=70));
 });
+test('upstream-check confirms ticker and symbols without deep scan',async()=>{
+ const [code,d]=await json('/api/upstream-check');
+ assert.equal(code,200);assert.equal(d.worker,'ONLINE');
+ assert.equal(d.kucoinSymbols.ok,true);assert.equal(d.kucoinTickers.ok,true);
+ assert.equal(d.kucoinSymbols.activeUsdtCount,3);
+ assert.equal(d.kucoinTickers.tickerCount,4);
+ assert.equal(d.marketRisk.allowBuys,false);
+});
 test('invalid and non-active symbol are rejected',async()=>{
  assert.equal((await json('/api/price?symbol=bad'))[0],400);
  assert.equal((await json('/api/price?symbol=FAKE-USDT'))[0],404);

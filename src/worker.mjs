@@ -81,10 +81,11 @@ async function snapshot(ctx){
   const candles=new Map();
   const failed=[];
   const pick=[...set];
-  // 18 upstream candle requests plus tickers/symbols = < 50 free-plan subrequests.
-  // Batches limit request bursts. A failed candle becomes DATA, never pseudo-BUY.
-  for(let i=0;i<pick.length;i+=7){
-    const slice=pick.slice(i,i+7);
+  // Limit the work to 18 selected pairs, but avoid three sequential 6.5s
+  // timeout batches that can exceed the dashboard client timeout.
+  // All candidates are independent. A failed candle becomes DATA (never BUY).
+  for(let i=0;i<pick.length;i+=18){
+    const slice=pick.slice(i,i+18);
     const results=await Promise.all(slice.map(async s=>{
       const end=Math.floor(now/60000)*60;
       try{ return {s,data:await upstream(`/api/v1/market/candles?type=1min&symbol=${encodeURIComponent(s)}&startAt=${end-55*60}&endAt=${end}`,ctx,55)}; }
@@ -129,6 +130,32 @@ async function withMarket(method,url,env,ctx){
   try{
     if(url.pathname==='/api/health')return respond({ok:true,processAlive:false,mode:'edge-request-driven',marketFresh:null,note:'Workers has no continuously running Node process. Check /api/status for ticker readiness.'});
     if(url.pathname==='/api/diagnostics')return respond({processAlive:false,runtime:'cloudflare-workers',scannerMode:'request-driven',tradeExecution:false,telegramSending:false,marketRisk:SAFE_GATE,serverClock:Date.now()});
+    if(url.pathname==='/api/upstream-check'){
+      // Probe public upstream endpoints without doing any candle scan, and return
+      // only summary metadata; no API keys or account secrets are involved.
+      const probe=async (path,ttl)=>{
+        const started=Date.now();
+        try{
+          const data=await upstream(path,ctx,ttl);
+          const result={ok:true,elapsedMs:Date.now()-started};
+          if(path.endsWith('/symbols')){
+            result.symbolCount=Array.isArray(data)?data.length:0;
+            result.activeUsdtCount=Array.isArray(data)?data.filter(x=>x.quoteCurrency==='USDT'&&x.enableTrading===true).length:0;
+          }else{
+            result.tickerCount=Array.isArray(data?.ticker)?data.ticker.length:0;
+            result.tickerAgeSeconds=data?.time?Math.round((Date.now()-Number(data.time))/1000):null;
+          }
+          return result;
+        }catch(error){return {ok:false,elapsedMs:Date.now()-started,error:errorText(error)};}
+      };
+      const [symbols,tickers]=await Promise.all([
+        probe('/api/v2/symbols',10),probe('/api/v1/market/allTickers',10)
+      ]);
+      return respond({worker:'ONLINE',kucoinSymbols:symbols,kucoinTickers:tickers,
+        recommendation:!symbols.ok||!tickers.ok?'Data KuCoin tidak dapat dicapai dari Cloudflare Worker. Semak status HTTP atau timeout.':
+        'Upstream ticker OK. Jika /api/status masih gagal, semak candle scan atau had permintaan.',
+        marketRisk:SAFE_GATE});
+    }
     if(url.pathname==='/api/status'||url.pathname==='/api/widget/summary'){
       const s=await snapshot(ctx);
       return respond(url.pathname==='/api/status'?publicStatus(s):makeWidgetSummary(summaryState(s),{now:s.now,mock:false}));

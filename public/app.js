@@ -325,14 +325,20 @@ function recompute(allowAlert=true){
 async function fetchData(manual=false){
   let data;
   try{
-    const response=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(16000)});
-    if(!response.ok)throw new Error(`Server HTTP ${response.status}`);
+    const response=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(28000)});
+    if(!response.ok){
+      const detail=await response.json().catch(()=>null);
+      const error=new Error(detail?.error||`Server HTTP ${response.status}`);
+      error.upstreamFailed=!!detail?.marketRisk;
+      throw error;
+    }
     data=await response.json();
   } catch(err){
-    const notice=byId('errorNotice');notice.textContent=`Tidak dapat menghubungi server scanner: ${err.message}. Pastikan server sedang berjalan.`;notice.classList.remove('hidden');
-    const riskBox=byId('marketRiskGate');if(riskBox){byId('riskGateStatus').textContent='NO TRADE — OFFLINE';byId('riskGateReason').textContent='Server tidak dapat dicapai. Jangan guna data lama untuk entry.';}
-    const globalWarning=byId('runtimeWarning');globalWarning.textContent='Sambungan server gagal. Semak status Cloudflare dan cuba refresh.';globalWarning.classList.remove('hidden');
-    byId('connection').classList.add('offline');byId('connection').querySelector('span').textContent='OFFLINE';
+    const upstream=!!err.upstreamFailed;
+    const notice=byId('errorNotice');notice.textContent=upstream?`KuCoin API / scanner tidak tersedia: ${err.message}. Semak /api/upstream-check.`:`Tidak dapat menghubungi server scanner: ${err.message}. Semak /api/upstream-check.`;notice.classList.remove('hidden');
+    const riskBox=byId('marketRiskGate');if(riskBox){byId('riskGateStatus').textContent=upstream?'NO TRADE — DATA TERGANGGU':'NO TRADE — OFFLINE';byId('riskGateReason').textContent='Tidak ada data segar yang boleh disahkan. Jangan guna data lama untuk entry.';}
+    const globalWarning=byId('runtimeWarning');globalWarning.textContent=upstream?'Worker Cloudflare aktif, tetapi data KuCoin/scanner gagal. Buka /api/upstream-check untuk diagnosis.':'Sambungan server gagal. Semak status Cloudflare dan cuba refresh.';globalWarning.classList.remove('hidden');
+    byId('connection').classList.add('offline');byId('connection').querySelector('span').textContent=upstream?'DATA TERGANGGU':'OFFLINE';
     if(manual)toast('Kemas kini gagal.',true);
     return;
   }
