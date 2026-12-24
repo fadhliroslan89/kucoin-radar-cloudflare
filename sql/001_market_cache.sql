@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS market_cache (
+  cache_key TEXT PRIMARY KEY,
+  payload TEXT,
+  updated_at INTEGER NOT NULL DEFAULT 0,
+  retry_at INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'EMPTY',
+  error TEXT NOT NULL DEFAULT ''
+);
