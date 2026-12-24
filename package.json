@@ -1,0 +1,21 @@
+{
+  "name": "kucoin-scalping-radar",
+  "version": "2.5.0-cf-review",
+  "private": true,
+  "description": "KuCoin Radar Cloudflare Workers research-only migration, from Render v2.4 + widget v3",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "demo": "MOCK_KUCOIN=1 node server.js",
+    "test:cloudflare": "node --test test-cloudflare/*.test.mjs",
+    "deploy:cloudflare": "wrangler deploy"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

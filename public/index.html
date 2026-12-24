@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <link rel="stylesheet" href="/radar-live-chart.css?v=2.1">
+  <script src="/radar-live-chart.js?v=2.1" defer></script>
+  <script src="/startup.js?v=1.9.6" defer></script>
+  <script src="/paperlab-link.js?v=1.1" defer></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#071322" />
+  <meta name="description" content="KuCoin Spot USDT scanner: top 10 momentum, 5m/15m/30m, liquidity, spread, alert." />
+  <title>KuCoin Scalping Radar v2.0 — Full Chart</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/styles.css?v=2.3" />
+  <script src="/top10.js?v=1.6" defer></script>
+  <script src="/acceleration.js?v=1.6" defer></script>
+  <script src="/planner.js?v=1.6" defer></script>
+  <script src="/journal-core.js?v=1.9.2" defer></script>
+  <script src="/journal-ui.js?v=1.9.2" defer></script>
+  <script src="/entry-quality.js?v=1.6" defer></script>
+  <script src="/quality70.js?v=1.9.4" defer></script>
+  <script src="/hitrun.js?v=1.9" defer></script>
+  <script src="/top70.js?v=1.9.3" defer></script>
+  <script src="/app.js?v=2.5" defer></script>
+  <script src="/chart-link.js?v=2.0" defer></script>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="KuCoin Scalping Radar">
+        <span class="brand-icon"><svg viewBox="0 0 32 32" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22 L11 14 L17 19 L28 7" /><path d="M22 7 H28 V13" /></svg></span>
+        <span><strong>KUCOIN<span class="accent">RADAR</span></strong><small>SCALPING INTELLIGENCE</small></span>
+      </a>
+      <div class="top-actions">
+        <div class="live-pill" id="connection"><i></i><span>Menghubungkan...</span></div>
+        <span class="tg-header-status" id="tgHeaderStatus" title="Telegram dikonfigurasi pada server Render; butang browser tidak diperlukan">Telegram OFF</span>
+        <span class="time-clock" id="clock">--:--:--</span>
+        <button class="icon-btn" id="refresh" title="Kemas kini" aria-label="Kemas kini"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7V3l-4 4H20a9 9 0 1 0 1 8" /></svg></button>
+      </div>
+    </header>
+
+    <!-- Default first-page tab for all high scores, before the complete dashboard. -->
+    <nav class="main-view-tabs" role="tablist" aria-label="Paparan KuCoin Radar">
+      <button type="button" id="tabTop70" class="main-view-tab active" role="tab" aria-selected="true" aria-controls="top70View">⭐ Semua Skor 70+ <span id="top70NavCount" class="nav-count">0</span></button>
+      <button type="button" id="tabFullDashboard" class="main-view-tab" role="tab" aria-selected="false" aria-controls="dashboardView">📊 Dashboard Penuh</button>
+      <a class="main-view-tab chart-tab-link" href="/chart/">📈 Full Chart</a>
+      <a class="main-view-tab chart-tab-link" href="/live/">📱 Radar Live</a>
+    </nav>
+    <section id="marketRiskGate" class="market-risk-banner" role="status" aria-live="polite"><strong id="riskGateStatus">NO TRADE — BUY DITAHAN</strong><span id="riskGateReason">Memeriksa keadaan pasaran. Alert BUY dijeda sehingga audit keselamatan selesai.</span></section>
+    <div id="runtimeWarning" class="notice hidden" role="alert" aria-live="polite"></div>
+    <main>
+      <section id="top70View" class="top70-view" role="tabpanel" aria-labelledby="tabTop70">
+        <div class="top70-hero">
+          <div>
+            <div class="eyebrow"><span class="eyedot"></span> PAPARAN UTAMA / KUCOIN SPOT USDT</div>
+            <h1>Semua coin skor <span>70/100 ke atas</span></h1>
+            <p>Semua coin dengan skor Market ATAU Breakout ≥70 ditunjukkan di sini, tanpa had enam kad. BUY yang lengkap diasingkan daripada WATCH/AVOID. Skor bukan kebarangkalian menang.</p>
+          </div>
+          <div class="top70-overview">
+            <div><small>COIN SKOR ≥70</small><strong id="top70Total">0</strong></div>
+            <div><small>BUY DISAHKAN</small><strong id="top70Buy">0</strong></div>
+            <div><small>PEMERHATIAN SAHAJA</small><strong id="top70Observe">0</strong></div>
+            <span id="top70Fresh">Menunggu data LIVE...</span>
+          </div>
+        </div>
+        <div class="top70-board">
+          <div class="top70-toolbar">
+            <div class="top70-filter-pills" role="group" aria-label="Tapis skor 70 ke atas">
+              <button type="button" class="top70-filter active" data-top70-filter="ALL" aria-pressed="true">Semua ≥70</button>
+              <button type="button" class="top70-filter" data-top70-filter="BUY" aria-pressed="false">BUY disahkan</button>
+              <button type="button" class="top70-filter" data-top70-filter="OBS" aria-pressed="false">WATCH / AVOID</button>
+            </div>
+            <div class="top70-toolbar-right">
+              <label class="top70-search">⌕ <input id="top70Search" type="search" placeholder="Cari coin… SOL, BTC" aria-label="Cari coin skor 70" autocomplete="off" /></label>
+              <label class="top70-sort-label">Susun <select id="top70Sort" aria-label="Susun coin skor 70"><option value="best">BUY dahulu, kemudian skor</option><option value="score">Skor tertinggi</option><option value="market">Skor Market tertinggi</option><option value="breakout">Skor Breakout tertinggi</option></select></label>
+            </div>
+          </div>
+          <div class="top70-list-meta"><span id="top70Showing">Menunggu data...</span><span>Live update setiap 20s • Ticker awam KuCoin</span></div>
+          <div id="top70Cards" class="top70-cards" aria-live="polite"><div class="leaders-empty">Sedang mengambil senarai coin dan candle...</div></div>
+          <div class="top70-footer">⚠️ Skor Market dan Breakout ialah penilaian <strong>berbeza</strong>; 70/100 bukan peluang untung 70%. Coin AVOID bukan BUY walaupun skor Breakout 100. Klik Butiran untuk semak penapis dan risiko sebelum merekod paper trade.</div>
+        </div>
+      </section>
+      <div id="dashboardView" class="dashboard-view hidden" role="tabpanel" aria-labelledby="tabFullDashboard">
+      <section class="hero">
+        <div>
+          <div class="eyebrow"><span class="eyedot"></span> MARKET SCANNER <span class="sep">/</span> KUCOIN SPOT USDT</div>
+          <h1>Cari momentum.<br/><span>Ambil peluang dengan disiplin.</span></h1>
+          <p>Imbas pasangan USDT KuCoin, bandingkan momentum sebenar 15–30 minit, volume dan spread. Signal hanya penapis awal — bukan arahan membeli.</p>
+        </div>
+        <div class="hero-target">
+          <div class="target-top"><span>MATLAMAT SCALPING</span><span class="sparkle">✦</span></div>
+          <div class="target-main">3–4<span>%</span></div>
+          <div class="target-bottom"><span>15–30 MIN</span><span>SPOT • TANPA LEVERAGE</span></div>
+          <div class="target-warning">Target agresif; tiada jaminan dicapai.</div>
+        </div>
+      </section>
+
+      <div class="notice hidden" id="errorNotice" role="status"></div>
+      <div class="notice info" id="bootNotice">Menghubungi KuCoin dan memuatkan sejarah 1 minit bagi setiap coin. Bacaan 15/30 minit mungkin mengambil beberapa minit untuk lengkap.</div>
+
+      <section class="metrics" aria-label="Ringkasan pasaran">
+        <div class="metric"><div class="metric-label">PAIR USDT AKTIF <span class="muted-icon">◈</span></div><div class="metric-value" id="pairCount">—</div><div class="metric-desc" id="loadedCount">Menunggu data</div></div>
+        <div class="metric"><div class="metric-label">BUY SIGNAL <span class="mini-dot green"></span></div><div class="metric-value green-text" id="buyCount">—</div><div class="metric-desc">Lulus semua penapis</div></div>
+        <div class="metric"><div class="metric-label">WATCHLIST <span class="mini-dot yellow"></span></div><div class="metric-value" id="watchCount">—</div><div class="metric-desc">Momentum awal</div></div>
+        <div class="metric"><div class="metric-label">DATA TERKINI <span class="muted-icon">◷</span></div><div class="metric-value smaller" id="lastUpdate">—</div><div class="metric-desc" id="warmupInfo">Menyediakan data...</div></div>
+      </section>
+
+      <!-- v1.9.2: A separate, conservative shortlist for score 70+. No profit guarantee. -->
+      <section class="quality-section" aria-labelledby="qualityTitle">
+        <div class="section-head quality-header">
+          <div>
+            <div class="eyebrow dim">PENAPIS SIGNAL / SKOR MINIMUM 70</div>
+            <h2 id="qualityTitle">⭐ High Score Radar <span class="subnum" id="qualityCount">0</span></h2>
+            <p class="leaders-subtitle">Utamakan skor ≥70/100. <strong>BUY lulus</strong> memerlukan semua syarat entry; breakout skor tinggi yang <strong>AVOID/WATCH bukan BUY</strong>.</p>
+          </div>
+          <span class="quality-threshold">Minimum 70/100</span>
+        </div>
+        <div class="quality-panel">
+          <div class="quality-group-header"><strong>BUY LULUS ≥70</strong><span id="qualityBuyCount">0 signal</span></div>
+          <div class="quality-grid" id="qualityBuyCards" aria-live="polite"><div class="leaders-empty">Menunggu data LIVE.</div></div>
+          <div class="quality-group-header quality-watch-head"><strong>BREAKOUT ≥70 — BELUM LULUS BUY</strong><span id="qualityWatchCount">0 pemerhatian</span></div>
+          <div class="quality-grid" id="qualityWatchCards" aria-live="polite"><div class="leaders-empty">Menunggu data LIVE.</div></div>
+          <div class="leaders-footer"><span>Skor Breakout dan skor Pasaran <b>berbeza</b>. Kedua-duanya bukan peratus kemenangan. Klik kad untuk semak sebab penolakan.</span><span>Hanya BUY yang lulus semua penapis + skor pasaran ≥70 boleh mencetuskan alert BUY.</span></div>
+        </div>
+      </section>
+
+      <!-- Independent ranking: helps select coins to inspect, never relaxes BUY filters. -->
+      <section class="leaders-section" aria-labelledby="leadersTitle">
+        <div class="section-head leaders-head">
+          <div><div class="eyebrow dim">MOMENTUM SHORTLIST / KUCOIN USDT</div><h2 id="leadersTitle">Top 10 Coin Momentum <span class="subnum" id="leadersCount">0/10</span></h2><p class="leaders-subtitle">Coin yang lepas tapisan kecairan, spread dan arah harga. Ranking turut mengambil kira pecutan 1–5 minit, bukan signal beli.</p></div>
+          <div class="leaders-fresh" id="leadersFresh">Menunggu data LIVE...</div>
+        </div>
+        <div class="leaders-panel">
+          <div class="leaders-toolbar">
+            <span id="leadersCriteria">Volume ≥ $5M • Spread ≤ 0.30% • Momentum 15m dan 30m positif</span>
+            <span id="leadersEligible">Menyaring pair...</span>
+          </div>
+          <div class="leaders-grid" id="leaderCards" aria-live="polite"><div class="leaders-empty">Menunggu sejarah harga KuCoin...</div></div>
+          <div class="leaders-footer"><span><b>BUY</b> = signal lengkap. <b>WATCH</b> = penapis awal. <b>RADAR</b> = layak dipantau, <strong>bukan signal beli.</strong></span><span>Skor 0–100 ialah skor saringan, bukan kebarangkalian untung.</span></div>
+        </div>
+      </section>
+
+      <!-- v1.4: separate confirmed-candle breakout shortlist. Not a BUY recommendation. -->
+      <section class="hunter-section" aria-labelledby="hunterTitle">
+        <div class="section-head hunter-heading">
+          <div><div class="eyebrow dim">BREAKOUT HUNTER / KUCOIN USDT</div><h2 id="hunterTitle">🚀 Breakout Hunter <span class="subnum" id="hunterCount">0</span></h2><p class="leaders-subtitle">Breakout high 1m/5m daripada candle yang sudah tutup + relative volume. SETUP = hampir breakout, bukan signal BUY.</p></div>
+          <div class="hunter-side"><span class="hunter-live" id="hunterLive">Menunggu data candle...</span><span class="hunter-meta" id="hunterCoverage">Menunggu data</span></div>
+        </div>
+        <div class="hunter-panel">
+          <div class="hunter-toolbar"><span>1m: high 12 candle + RVOL ≥ 1.8× • 5m: high 6 candle + RVOL ≥ 1.4×</span><span id="hunterSignals">Belum ada signal</span></div>
+          <div id="hunterCards" class="hunter-grid" aria-live="polite"><div class="leaders-empty">Sedang menyediakan data candle KuCoin.</div></div>
+          <div class="leaders-footer"><span>BREAKOUT = candle ditutup atas high + lonjakan volume. SETUP = menghampiri high.</span><strong>Imbasan terperinci maksimum 30 pair aktif; bukan 787 pair setiap minit.</strong></div>
+        </div>
+      </section>
+
+      <!-- v1.5: local-first manual Trade Journal. No KuCoin order execution. -->
+      <section id="journalSection" class="journal-section" aria-labelledby="journalTitle">
+        <div class="section-head journal-heading">
+          <div><div class="eyebrow dim">TRADE TRACKER / KUCOIN SPOT USDT</div><h2 id="journalTitle">📒 Trading Journal <span class="subnum">v1.6</span></h2>
+            <p class="leaders-subtitle">Pilih coin pada panel Momentum atau Breakout → <strong>+ Pantau Trade</strong>. Rekod posisi REAL atau PAPER secara manual. Tidak menghantar order ke KuCoin.</p></div>
+          <div class="journal-save-note">🔒 Tersimpan dalam browser ini sahaja • Eksport JSON untuk backup / pindah peranti</div>
+        </div>
+        <div class="journal-panel">
+          <div class="journal-controls">
+            <div class="journal-tabs" role="group" aria-label="Mod journal">
+              <button type="button" class="journal-tab active" data-journal-mode="REAL" aria-pressed="true">Trade sebenar</button>
+              <button type="button" class="journal-tab" data-journal-mode="PAPER" aria-pressed="false">Paper trading</button>
+            </div>
+            <div class="journal-tools"><button type="button" class="journal-small" id="journalExportJson">Backup JSON ↓</button><button type="button" class="journal-small" id="journalExportCsv">Eksport CSV ↓</button><button type="button" class="journal-small" id="journalImportButton">Import JSON ↑</button><input id="journalImportFile" type="file" accept=".json,application/json" class="hidden"/></div>
+          </div>
+          <div class="journal-summary" aria-label="Ringkasan journal">
+            <div><small>POSISI TERBUKA</small><strong id="journalOpen">0</strong></div>
+            <div><small>TRADE DITUTUP</small><strong id="journalClosed">0</strong></div>
+            <div><small>WIN / LOSS / BE</small><strong><span id="journalWins">0</span> / <span id="journalLosses">0</span> / <span id="journalBE">0</span></strong></div>
+            <div><small>WIN RATE</small><strong id="journalWinRate">—</strong></div>
+            <div><small>NET REALIZED P&L (USDT)</small><strong id="journalNet" class="journal-value">$0.00</strong></div>
+          </div>
+          <div class="journal-bar"><div><strong id="journalModeLabel">Trade sebenar (rekod manual)</strong><span id="journalStatInfo">Win rate = trade untung ÷ semua trade ditutup.</span><span id="journalScore70Info" class="journal-score70">Skor ≥70: belum ada trade bertanda skor yang ditutup.</span></div><div><label for="journalVisibility">Papar</label><select id="journalVisibility"><option value="ALL">Semua</option><option value="OPEN">Terbuka</option><option value="CLOSED">Ditutup</option></select><span id="journalRecordCount">0 rekod</span></div></div>
+          <div id="journalMessage" class="journal-message hidden" role="status"></div>
+          <div class="journal-position-grid" id="journalPositions"><div class="leaders-empty">Belum ada posisi. Tekan + Pantau Trade pada kad coin Momentum atau Breakout.</div></div>
+          <div class="journal-footer">Posisi lebih 30 minit ditanda untuk semakan; jurnal tidak menutup posisi automatik. TP ≤30m dikira daripada exit yang kau rekod, bukan pergerakan intrabar. Posisi OPEN dinilai menggunakan harga BID KuCoin hanya apabila data segar tersedia. TP/SL ialah tahap rujukan; sistem <b>tidak melaksanakan jual beli atau menutup order sebenar</b>. Statistik bergantung kepada rekod yang kau masukkan, bukan penyata akaun KuCoin.</div>
+        </div>
+      </section>
+
+      <!-- v1.9 Dual Mode Hit & Run: directly after the journal, before Market Radar. -->
+      <section id="hitrunSection" class="hitrun-section" aria-labelledby="hitrunTitle">
+        <div class="section-head hitrun-head">
+          <div>
+            <div class="eyebrow dim">INTRADAY GAINERS / KUCOIN SPOT USDT</div>
+            <h2 id="hitrunTitle">⚡ Intraday Hit &amp; Run <span id="hitrunCount" class="subnum">0</span> <span class="subnum">Dual Mode v1.9</span></h2>
+            <p class="leaders-subtitle">Dua senarai coin yang naik ≥10% dalam 24 jam: <strong>High Liquidity</strong> dan <strong>Aggressive Watchlist</strong>. Semuanya pemerhatian, <strong>bukan BUY</strong>.</p>
+          </div>
+          <span class="hitrun-live" id="hitrunLive" role="status">Menunggu data KuCoin...</span>
+        </div>
+        <div class="hitrun-panel">
+          <div class="hitrun-toolbar">
+            <label>Minimum kenaikan 24j
+              <select id="hitrunMinGain" aria-label="Minimum kenaikan harga 24 jam"><option value="10" selected>+10%</option><option value="15">+15%</option><option value="20">+20%</option></select>
+            </label>
+            <label>Susunan coin
+              <select id="hitrunSort" aria-label="Susunan coin Hit and Run"><option value="active" selected>Momentum &amp; pengesahan</option><option value="breakout">Breakout disahkan dahulu</option><option value="volume">Volume tertinggi</option><option value="gain">Kenaikan 24j</option></select>
+            </label>
+            <span id="hitrunEligible" class="hitrun-eligible">Menunggu ticker...</span>
+          </div>
+          <div class="hitrun-tiers">
+            <section class="hitrun-tier high" aria-labelledby="hitrunHighTitle">
+              <div class="hitrun-tier-head"><div><h3 id="hitrunHighTitle">🛡️ High Liquidity <span id="hitrunHighCount" class="hitrun-tier-count">0</span></h3><p>Volume ≥$5 juta / 24j · spread ≤0.15%</p></div><span id="hitrunHighStats">Menunggu data</span></div>
+              <div id="hitrunHighCards" class="hitrun-grid" aria-live="polite"><div class="leaders-empty">Menunggu ticker KuCoin...</div></div>
+            </section>
+            <section class="hitrun-tier aggressive" aria-labelledby="hitrunAggTitle">
+              <div class="hitrun-tier-head"><div><h3 id="hitrunAggTitle">⚡ Aggressive Watchlist <span id="hitrunAggCount" class="hitrun-tier-count">0</span></h3><p>Volume $1 juta hingga &lt;$5 juta / 24j · spread ≤0.25% · risiko slippage lebih tinggi</p></div><span id="hitrunAggStats">Menunggu data</span></div>
+              <div id="hitrunAggCards" class="hitrun-grid" aria-live="polite"><div class="leaders-empty">Menunggu ticker KuCoin...</div></div>
+            </section>
+          </div>
+          <div class="hitrun-diagnostics" aria-labelledby="hitrunDiagnosticTitle">
+            <div class="hitrun-subhead"><h3 id="hitrunDiagnosticTitle">Kenapa coin tidak lulus?</h3><span>Data ticker 24 jam; analisis RVOL hanya jika candle masih segar</span></div>
+            <div id="hitrunStages" class="hitrun-stages" aria-live="polite">Mengira penapis...</div>
+            <div class="hitrun-subhead"><h3>Top Gainers 24 Jam <span class="hitrun-observe">PEMERHATIAN SAHAJA</span></h3><span>Coin teratas walaupun tidak cukup syarat Hit &amp; Run</span></div>
+            <div id="hitrunTopGainers" class="hitrun-gainers" aria-live="polite">Menunggu ticker...</div>
+          </div>
+          <div class="leaders-footer"><span>RVOL 1m ≥1.8× / 5m ≥1.4× • Breakout disahkan hanya pada candle yang sudah tutup. Jika OHLCV belum tersedia, paparan akan tunjuk DATA/—, bukan signal palsu.</span><strong>Tiada auto-order. Coin naik ≥10% masih boleh jatuh mendadak. Semak chart, spread dan depth sebelum trade.</strong></div>
+        </div>
+      </section>
+
+      <div class="section-head"><div><div class="eyebrow dim">REAL-TIME OPPORTUNITIES</div><h2>Market Radar <span id="resultNum" class="subnum">0</span></h2></div><div class="header-controls"><label class="switch-row" for="breakoutSwitch" title="Notifikasi breakout candle 1m/5m yang disahkan, sebelum signal BUY jika ada. Perlu Alert browser ON."><input type="checkbox" id="breakoutSwitch"/><span class="switch"></span><span>🚀 Breakout</span></label><label class="switch-row" for="earlySwitch" title="Amaran awal untuk coin dalam Top 10 yang hampir BUY. Memerlukan Alert browser ON."><input type="checkbox" id="earlySwitch"/><span class="switch"></span><span>⚡ Early WATCH</span></label><label class="switch-row" for="alertSwitch"><input type="checkbox" id="alertSwitch"/><span class="switch"></span><span>Alert browser</span></label><button id="soundButton" class="secondary-button" aria-pressed="false">♫ Bunyi OFF</button></div></div>
+      <section class="radar-panel">
+        <div class="toolbar">
+          <div class="filter-tabs" role="group" aria-label="Tapis status">
+            <button class="tab active" data-filter="ALL">Semua</button>
+            <button class="tab" data-filter="BUY">BUY <span id="tabBuy">0</span></button>
+            <button class="tab" data-filter="WATCH">WATCH <span id="tabWatch">0</span></button>
+            <button class="tab" data-filter="FAV">★ Favorit</button>
+          </div>
+          <div class="toolbar-right"><label class="search"><span>⌕</span><input id="search" type="search" placeholder="Cari coin... SOL, SUI" autocomplete="off" /></label><select id="sortBy" aria-label="Susun mengikut"><option value="rank">Ranking terbaik</option><option value="m15">Momentum 15m</option><option value="m30">Momentum 30m</option><option value="volume">Volume 24j</option><option value="spread">Spread rendah</option><option value="score">Score tinggi</option></select></div>
+        </div>
+        <div class="filter-strip">
+          <label>Min volume 24j <select id="minVolume"><option value="1000000">$1 juta</option><option value="3000000">$3 juta</option><option value="5000000" selected>$5 juta</option><option value="10000000">$10 juta</option><option value="25000000">$25 juta</option></select></label>
+          <label>Max spread <select id="maxSpread"><option value="0.15">0.15%</option><option value="0.30" selected>0.30%</option><option value="0.50">0.50%</option><option value="1.00">1.00%</option></select></label>
+          <label>Min momentum BUY 15m <select id="minMomentum"><option value="0.70">+0.70%</option><option value="1.10" selected>+1.10%</option><option value="1.50">+1.50%</option><option value="2.00">+2.00%</option></select></label>
+          <span class="filter-info">Data auto refresh setiap 20s</span>
+        </div>
+        <div class="table-scroll">
+          <table class="radar-table" aria-label="Keputusan scanner KuCoin"><thead><tr>
+            <th class="sticky first-col">PAIR / EXCHANGE</th><th>HARGA</th><th>5 MIN</th><th>15 MIN <span class="sort-mark">↕</span></th><th>30 MIN</th><th>VOLUME 24J</th><th>SPREAD</th><th>SCORE</th><th>STATUS</th><th class="last-col">TINDAKAN</th>
+          </tr></thead><tbody id="radarRows"><tr><td colspan="10" class="empty-table"><span class="spinner"></span> Menunggu data KuCoin...</td></tr></tbody></table>
+        </div>
+        <div id="loadMoreWrap" class="load-more-wrap hidden"><button id="loadMore" class="secondary-button">Papar 50 coin lagi ↓</button></div>
+        <div class="panel-footer"><span><span class="mini-dot green"></span> BUY = breakout candle + lonjakan volume + momentum lulus. <span class="mini-dot yellow"></span> WATCH = potensi awal. DATA = sejarah belum lengkap.</span><span id="shownCount">—</span></div>
+      </section>
+
+      <section class="bottom-grid">
+        <div class="card-info"><div class="card-head"><div><div class="eyebrow dim">WATCH YOUR RISK</div><h3>Pelan scalping</h3></div><span class="info-chip">SPOT</span></div>
+          <div class="risk-grid"><div><small>TAKE PROFIT (CONTOH)</small><b class="green-text">+3.5%</b></div><div><small>STOP LOSS (CONTOH)</small><b class="red-text">−1.2%</b></div><div><small>MASA PEGANG</small><b>15–30 min</b></div><div><small>RISIKO / GANJARAN KASAR</small><b>1 : 2.92</b></div></div>
+          <p class="muted-paragraph">Nombor di atas ialah sasaran perancangan, tidak mengambil kira yuran, slippage, gap dan kebolehlaksanaan order. Hentikan posisi mengikut rancangan risiko sendiri, bukan semata-mata kerana score tinggi.</p>
+        </div>
+        <div class="card-info"><div class="card-head"><div><div class="eyebrow dim">NOTIFICATIONS</div><h3>Alert & aktiviti</h3></div><span class="info-chip" id="tgChip">BROWSER</span></div>
+          <div id="recentAlerts" class="alert-list"><div class="no-alert">Belum ada signal BUY untuk dipaparkan.</div></div>
+          <div class="alert-foot">Alert BUY dan Early WATCH memerlukan Alert browser ON; Early WATCH diaktifkan berasingan. Laman perlu terbuka (HTTPS/localhost). Alert Telegram pilihan boleh berfungsi 24/7 jika server berjalan.</div>
+        </div>
+      </section>
+      <div class="disclaimer">Radar menggunakan data awam KuCoin. Pengiraan 5m/15m/30m menggunakan harga semasa berbanding sejarah 1-minit; bukan ramalan keuntungan. Tiada transaksi dilaksanakan dan tiada API key trading diperlukan. Semak semua data sebelum trade.</div>
+      </div><!-- /dashboardView -->
+    </main>
+    <footer><span>KUCOIN<span class="accent">RADAR</span> <span class="footer-minor">— Independent spot scanner. Not affiliated with KuCoin.</span></span><span>© <span id="year">2026</span> • v1.9.6</span></footer>
+  </div>
+  <div id="toastArea" class="toast-area" aria-live="polite"></div>
+  <div id="journalEntryBackdrop" class="modal-backdrop hidden" role="presentation">
+    <div class="journal-dialog" role="dialog" aria-modal="true" aria-labelledby="journalEntryTitle">
+      <div class="modal-top"><div><div class="eyebrow">REKOD MANUAL • BUKAN ORDER EXCHANGE</div><h2 id="journalEntryTitle">+ Pantau Trade: <span id="journalEntrySymbol">—</span></h2></div><button type="button" id="journalEntryCancel" class="modal-close" aria-label="Tutup">✕</button></div>
+      <p class="journal-modal-desc" id="journalEntrySource">Simpan posisi dalam browser. Sila buat trade sendiri di KuCoin jika perlu.</p>
+      <form id="journalEntryForm">
+        <div class="journal-form-grid">
+          <label>Jenis rekod<select id="journalEntryMode"><option value="PAPER">PAPER (simulasi)</option><option value="REAL">REAL (sudah beli sendiri di KuCoin)</option></select></label>
+          <label>Tarikh / masa entry<input id="journalEntryAt" type="datetime-local" required/></label>
+          <label>Harga beli sebenar / rujukan (USDT)<input id="journalEntryPrice" type="number" step="any" min="0.000000000001" required/></label>
+          <label>Modal (USDT), termasuk fee beli<input id="journalEntryBudget" type="number" step="any" min="0.01" required/></label>
+          <label>Unit coin sebenar (pilihan)<input id="journalEntryQuantity" type="number" step="any" min="0.000000000001" placeholder="Auto kira jika kosong"/></label>
+          <label>Fee setiap sisi (%)<input id="journalEntryFee" type="number" step="0.01" min="0" max="5" value="0.1" required/></label>
+          <label>TP (%)<input id="journalEntryTP" type="number" step="any" min="0.01" max="100" value="3.5" required/></label>
+          <label>SL (%)<input id="journalEntrySL" type="number" step="any" min="0.01" max="99" value="1.2" required/></label>
+        </div>
+        <label class="journal-form-note">Nota entry / strategi<textarea id="journalEntryNote" rows="3" maxlength="2000" placeholder="Contoh: breakout 1m, volume 2×, sebab entry, emosi..." ></textarea></label>
+        <p class="journal-modal-desc">Bagi REAL, isi harga dan kuantiti sebenar selepas order beli dibuat sendiri. Jika unit diisi, kos dikira dari entry × unit + anggaran fee, bukan daripada modal.</p>
+        <div class="journal-form-error" id="journalEntryError" role="alert"></div>
+        <div class="journal-form-actions"><button type="button" class="journal-small" id="journalEntryBack">Batal</button><button type="submit" class="journal-submit">Simpan Posisi (tanpa order)</button></div>
+      </form>
+    </div>
+  </div>
+  <div id="journalEditBackdrop" class="modal-backdrop hidden" role="presentation">
+    <div class="journal-dialog compact" role="dialog" aria-modal="true" aria-labelledby="journalEditTitle">
+      <div class="modal-top"><div><div class="eyebrow">TRADE REFLECTION / TRADING JOURNAL</div><h2 id="journalEditTitle">Nota: <span id="journalEditSymbol">—</span></h2></div><button id="journalEditCancel" class="modal-close" type="button" aria-label="Tutup">✕</button></div>
+      <form id="journalEditForm"><label class="journal-form-note">Strategi, kesilapan, disiplin, pengajaran<textarea id="journalEditNote" rows="8" maxlength="2000" placeholder="Apa yang berlaku? Kenapa exit? Apa perlu diperbaiki selepas trade ini?"></textarea></label>
+      <div class="journal-form-actions"><button type="submit" class="journal-submit">Simpan Nota</button></div></form>
+    </div>
+  </div>
+  <div id="journalExitBackdrop" class="modal-backdrop hidden" role="presentation">
+    <div class="journal-dialog compact" role="dialog" aria-modal="true" aria-labelledby="journalExitTitle">
+      <div class="modal-top"><div><div class="eyebrow">REKOD JUAL MANUAL • BUKAN ORDER</div><h2 id="journalExitTitle">Tutup Posisi: <span id="journalCloseSymbol">—</span></h2></div><button type="button" id="journalExitCancel" class="modal-close" aria-label="Tutup">✕</button></div>
+      <form id="journalExitForm">
+        <div class="journal-form-grid">
+          <label>Harga jual sebenar (USDT)<input id="journalExitPrice" type="number" step="any" min="0.000000000001" required/></label>
+          <label>Masa jual<input id="journalExitAt" type="datetime-local" required/></label>
+          <label>Sebab keluar<select id="journalExitReason"><option value="MANUAL">Manual</option><option value="TP">Take Profit</option><option value="SL">Stop Loss</option><option value="TIME">Masa tamat</option><option value="OTHER">Lain-lain</option></select></label>
+        </div>
+        <p class="journal-modal-desc">Catat harga jual yang benar-benar kau dapat di KuCoin. Jangan guna harga ticker sebagai bukti order sudah dijual.</p>
+        <div class="journal-form-error" id="journalExitError" role="alert"></div>
+        <div class="journal-form-actions"><button type="button" class="journal-small" id="journalExitBack">Batal</button><button type="submit" class="journal-submit">Rekod Exit</button></div>
+      </form>
+    </div>
+  </div>
+  <div id="detailBackdrop" class="modal-backdrop hidden" role="presentation"><div class="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="modal-top"><div><div class="eyebrow">KUCOIN SPOT • USDT</div><h2 id="detailTitle">—</h2></div><button class="modal-close" id="closeDetail" aria-label="Tutup">✕</button></div>
+    <div class="modal-price"><div><small>HARGA TERKINI (USDT)</small><strong id="detailPrice">—</strong></div><span id="detailStatus" class="pill">—</span></div>
+    <div class="sparkbox"><svg id="detailChart" viewBox="0 0 580 128" preserveAspectRatio="none" aria-label="Graf sejarah harga"></svg><span id="chartInfo">Loading history...</span></div>
+    <div id="detailBreakout" class="detail-early">Breakout: data belum cukup.</div>
+    <div id="detailEarly" class="detail-early">Semak momentum & penapis sebelum entry</div>
+    <div class="detail-stats"><div><small>MOMENTUM 1m</small><b id="detailM1">—</b></div><div><small>PECUTAN 5m (vs 5m SEBELUMNYA)</small><b id="detailAccel">—</b></div><div><small>MOMENTUM 5m</small><b id="detailM5">—</b></div><div><small>MOMENTUM 15m</small><b id="detailM15">—</b></div><div><small>MOMENTUM 30m</small><b id="detailM30">—</b></div><div><small>SPREAD</small><b id="detailSpread">—</b></div></div>
+    <div class="target-levels"><div>TP ilustrasi +3.5% <b id="detailTP">—</b></div><div>SL ilustrasi −1.2% <b id="detailSL">—</b></div></div>
+    <section class="planner" aria-labelledby="plannerTitle">
+      <div class="planner-title"><div><div class="eyebrow dim">SIMULASI SPOT SAHAJA</div><h3 id="plannerTitle">Entry / TP / SL Calculator</h3></div><button type="button" class="secondary-button" id="resetEntry">Guna harga ASK terkini</button></div>
+      <div class="planner-inputs">
+        <label>Harga entry rujukan (USDT)<input id="calcEntry" type="number" inputmode="decimal" step="any" min="0.000000001" value="1"/></label>
+        <label>Modal termasuk fee (USDT)<input id="calcBudget" type="number" inputmode="decimal" step="any" min="0.01" value="100"/></label>
+        <label>Take Profit (%)<input id="calcTarget" type="number" inputmode="decimal" step="0.1" min="0.1" max="100" value="3.5"/></label>
+        <label>Stop Loss (%)<input id="calcStop" type="number" inputmode="decimal" step="0.1" min="0.1" max="99" value="1.2"/></label>
+        <label>Fee setiap sisi (%)<input id="calcFee" type="number" inputmode="decimal" step="0.01" min="0" max="5" value="0.1"/></label>
+        <label>Slippage setiap sisi (%)<input id="calcSlippage" type="number" inputmode="decimal" step="0.01" min="0" max="5" value="0.1"/></label>
+      </div>
+      <div class="planner-results">
+        <div><small>Harga beli selepas slippage</small><strong id="calcEffEntry">—</strong></div>
+        <div><small>Anggaran unit coin</small><strong id="calcQty">—</strong></div>
+        <div><small>Untung TP selepas kos</small><strong class="green-text" id="calcNetTP">—</strong></div>
+        <div><small>Rugi SL selepas kos</small><strong class="red-text" id="calcNetSL">—</strong></div>
+        <div><small>Harga jual pulang modal</small><strong id="calcBreakEven">—</strong></div>
+        <div><small>Risiko : ganjaran bersih</small><strong id="calcRR">—</strong></div>
+      </div>
+      <p class="calc-message" id="calcMessage">Anggaran, bukan jaminan pelaksanaan.</p>
+    </section>
+    <div class="modal-actions"><button type="button" id="detailTrackTrade" class="journal-detail-track">+ Pantau Trade</button><a href="#" id="openKucoin" target="_blank" rel="noopener noreferrer" class="primary-link">Buka KuCoin ↗</a><a href="/chart/" id="openFullChart" class="alt-link">Full Chart ↗</a><a href="#" id="openTradingview" target="_blank" rel="noopener noreferrer" class="alt-link">TradingView ↗</a></div>
+    <p class="modal-note">Harga TP/SL dikira daripada entry yang kau isi. Harga ASK hanya rujukan pasaran; spread, fee dan slippage sebenar mungkin berbeza. Ini bukan arahan membeli.</p>
+  </div></div>
+</body>
+</html>
